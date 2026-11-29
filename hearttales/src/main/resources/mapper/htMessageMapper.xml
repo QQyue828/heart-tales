@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.hearttables.mapper.htMessageMapper">
+
+    <resultMap type="HtMessage" id="HtMessageResult">
+        <id     property="id"            column="id" />
+        <result property="conversationId" column="conversation_id" />
+        <result property="userId"        column="user_id" />
+        <result property="role"          column="role" />
+        <result property="content"       column="content" />
+        <result property="voiceUrl"      column="voice_url" />
+        <result property="promptVersion" column="prompt_version" />
+        <result property="riskLevel"     column="risk_level" />
+        <result property="createTime"    column="create_time" />
+    </resultMap>
+
+    <sql id="selectHtMessage">
+        select id, conversation_id, user_id, role, content, voice_url, prompt_version, risk_level, create_time
+        from ht_message
+    </sql>
+
+    <sql id="sqlwhereSearch">
+        <where>
+            <if test="conversationId != null">
+                AND conversation_id = #{conversationId}
+            </if>
+            <if test="userId != null">
+                AND user_id = #{userId}
+            </if>
+            <if test="role != null and role != ''">
+                AND role = #{role}
+            </if>
+            <if test="content != null and content != ''">
+                AND content like concat('%', #{content}, '%')
+            </if>
+            <if test="promptVersion != null and promptVersion != ''">
+                AND prompt_version = #{promptVersion}
+            </if>
+            <if test="riskLevel != null and riskLevel != ''">
+                AND risk_level = #{riskLevel}
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectMessageList" parameterType="HtMessage" resultMap="HtMessageResult">
+        <include refid="selectHtMessage"/>
+        <include refid="sqlwhereSearch"/>
+    </select>
+    <insert id="insertMessage" parameterType="HtMessage">
+        insert into ht_message(conversation_id, user_id,
+            role, content, voice_url,
+            prompt_version, risk_level, create_time)
+        values(#{conversationId}, #{userId}, #{role},#{content},
+               #{voiceUrl}, #{promptVersion}, #{riskLevel},now())
+    </insert>
+
+    <sql id="rangeWhere">
+        <choose>
+            <when test="rangeType == 'today'">
+                and m.create_time >= date_format(now(),'%Y-%m-%d 00:00:00' )
+            </when>
+                <when test="rangeType == 'last7days'">
+                    and m.create_time >= date_sub(now(),interval 7 day )
+                </when>
+            <when test="rangeType == 'last30days'">
+                and m.create_time >= date_sub(now(),interval 30 day )
+            </when>
+        </choose>
+    </sql>
+    <select id="selectdailyMinutes" resultType="java.util.HashMap">
+        select date_format(m.create_time,'%Y-%m-%d') as statDate,
+               round(count(*)/2,2) as totalMinutes,
+               count(distinct m.user_id) as activeUserCount
+        from ht_message m
+        where 1 = 1
+        <include refid="rangeWhere"/>
+            group by date_format(m.create_time,'%Y-%m-%d')
+            order by statDate
+    </select>
+
+    <select id="selectuserTop10" resultType="java.util.HashMap">
+        select u.user_id as userId,
+               u.user_name as userName,
+               round(count(*)/2,2) as totalMinutes
+           from ht_message m
+        left join sys_user u on m.user_id =u.user_id
+        where 1 = 1
+        <include refid="rangeWhere"/>
+        group by u.user_id, u.user_name
+        order by totalMinutes desc
+        limit 10
+    </select>
+
+</mapper>
